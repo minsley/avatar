@@ -19,9 +19,10 @@ Bicep and shoulder are out of scope for this unit.
 
 ## Docs
 
-- [hardware.md](hardware.md) — servos, MCU, GPIO mapping, previous controller
-- [firmware.md](firmware.md) — ESP32Servo library, pulse width calibration, Mega port notes, BLE protocol
-- [power.md](power.md) — wiring rules, current budget, battery, BEC selection
+- [hardware.md](docs/hardware.md) — servos, MCU, GPIO mapping, previous controller
+- [firmware.md](docs/firmware.md) — ESP32Servo library, pulse width calibration, Mega port notes
+- [power.md](docs/power.md) — wiring rules, current budget, battery, BEC selection
+- [protocol.md](docs/protocol.md) — UDP streaming & BLE command protocol reference
 
 ## Status
 
@@ -29,7 +30,10 @@ Bicep and shoulder are out of scope for this unit.
 - [x] Power architecture defined
 - [x] Wiring rules established
 - [x] Servo pulse width constraints documented
-- [ ] Mega sketch ported to XIAO ESP32-S3
+- [x] Mega sketch ported to XIAO ESP32-S3
+- [x] WiFi UDP streaming endpoint (real-time hand tracking)
+- [x] BLE NUS command interface (config, status, fallback control)
+- [x] Watchdog timeout + movement smoothing
 - [ ] Per-servo min/max calibrated on physical hardware
-- [ ] BLE NUS implemented
+- [ ] Quest hand tracking app
 - [ ] Field battery wiring complete
