@@ -1,170 +1,154 @@
-#include <Servo.h>
 #include <Arduino.h>
+#include <ESP32Servo.h>
+#include "config.h"
 
-int thumbSlack = 40;
-int thumbMin = 200;
-int thumbMax = 300;
+// ── Runtime servo state ─────────────────────────────────────────────────────
 
-int indexSlack = 0;
-int indexMin = 85;
-int indexMax = 300;
+static Servo servos[NUM_SERVOS];
+ServoConfig cfg[NUM_SERVOS];
+static uint16_t currentUs[NUM_SERVOS];
+static uint16_t targetUs[NUM_SERVOS];
+static uint32_t lastUdpMs = 0;
+static bool watchdogTripped = false;
 
-int middleSlack = 30;
-int middleMin = 100;
-int middleMax = 300;
+// ── Servo helpers ───────────────────────────────────────────────────────────
 
-int ringSlack = 0;
-int ringMin = 110;
-int ringMax = 300;
-
-int pinkySlack = 0;
-int pinkyMin = 90;
-int pinkyMax = 300;
-
-int wristSlack = 150;
-int wristMin = 0;
-int wristMax = 300;
-
-int cycleDelay = 2000;
-
-Servo servothumb;          // Define thumb servo
-Servo servoindex;          // Define index servo
-Servo servomiddle;
-Servo servoring;
-Servo servopinky;
-Servo servowrist;
-//Servo servobiceps;
-//Servo servorotate;
-//Servo servoshoulder;
-//Servo servoomoplat;
-//Servo servoneck;
-Servo servorothead;
-
-// pdi-6225mg-300
-int deg2us(int val) {
-    return map(val, 0, 300, 500, 2500);
+void setServo(uint8_t idx, uint16_t us) {
+    if (idx >= NUM_SERVOS) return;
+    us = constrain(us, min(cfg[idx].minUs, cfg[idx].maxUs),
+                       max(cfg[idx].minUs, cfg[idx].maxUs));
+    targetUs[idx] = us;
 }
 
-// Motion to set the servo into "virtual" 0 position: alltovirtual
+void setServoImmediate(uint8_t idx, uint16_t us) {
+    if (idx >= NUM_SERVOS) return;
+    us = constrain(us, min(cfg[idx].minUs, cfg[idx].maxUs),
+                       max(cfg[idx].minUs, cfg[idx].maxUs));
+    targetUs[idx] = us;
+    currentUs[idx] = us;
+    servos[idx].writeMicroseconds(us);
+}
+
+void setFingerPct(uint8_t idx, uint8_t pct) {
+    if (idx >= NUM_SERVOS) return;
+    pct = constrain(pct, 0, 100);
+    uint16_t us = map(pct, 0, 100, cfg[idx].minUs, cfg[idx].maxUs);
+    setServo(idx, us);
+}
+
+void setFromUint8(uint8_t idx, uint8_t val) {
+    if (idx >= NUM_SERVOS) return;
+    uint16_t us = map(val, 0, 255, cfg[idx].minUs, cfg[idx].maxUs);
+    setServo(idx, us);
+}
+
+uint16_t getServoUs(uint8_t idx) {
+    if (idx >= NUM_SERVOS) return 0;
+    return currentUs[idx];
+}
+
+// ── Bulk motion helpers ─────────────────────────────────────────────────────
+
+void allToSlack() {
+    for (uint8_t i = 0; i < NUM_SERVOS; i++)
+        setServoImmediate(i, cfg[i].slackUs);
+}
+
 void allToMin() {
-    servothumb.writeMicroseconds(deg2us(thumbMin));
-    servoindex.writeMicroseconds(deg2us(indexMin));
-    servomiddle.writeMicroseconds(deg2us(middleMin));
-    servoring.writeMicroseconds(deg2us(ringMin));
-    servopinky.writeMicroseconds(deg2us(pinkyMin));
-//  servowrist.writeMicroseconds(deg2us(wristMin));
-//  servobiceps.write(0);
-//  servorotate.write(20);    //Never less then (20 degree)
-//  servoshoulder.write(30);  //Never less then (30 degree)
-//  servoomoplat.write(10);   //Never less then (10 degree)
-//  servoneck.write(0);
-//  servorothead.write(0);
+    for (uint8_t i = 0; i < NUM_SERVOS; i++)
+        setServoImmediate(i, cfg[i].minUs);
+}
+
+void allToMax() {
+    for (uint8_t i = 0; i < NUM_SERVOS; i++)
+        setServoImmediate(i, cfg[i].maxUs);
 }
 
 void cycleToMin() {
-    servothumb.writeMicroseconds(deg2us(thumbMin));
-    delay(cycleDelay);
-    servoindex.writeMicroseconds(deg2us(indexMin));
-    delay(cycleDelay);
-    servomiddle.writeMicroseconds(deg2us(middleMin));
-    delay(cycleDelay);
-    servoring.writeMicroseconds(deg2us(ringMin));
-    delay(cycleDelay);
-    servopinky.writeMicroseconds(deg2us(pinkyMin));
-    delay(cycleDelay);
-//  servowrist.writeMicroseconds(deg2us(wristMin));
-//  delay(cycleDelay);
-}
-
-// Motion to set the servo into "rest" position: alltorest
-void allToSlack() {
-    servothumb.writeMicroseconds(deg2us(thumbSlack));
-    servoindex.writeMicroseconds(deg2us(indexSlack));
-    servomiddle.writeMicroseconds(deg2us(middleSlack));
-    servoring.writeMicroseconds(deg2us(ringSlack));
-    servopinky.writeMicroseconds(deg2us(pinkySlack));
-    servowrist.writeMicroseconds(deg2us(wristSlack));
-//  servobiceps.write(0);
-//  servorotate.write(90);    //Never less then (20 degree)
-//  servoshoulder.write(30);  //Never less then (30 degree)
-//  servoomoplat.write(10);   //Never less then (10 degree)
-//  servoneck.write(90);
-//  servorothead.write(90);
-}
-
-void cycleToSlack() {
-    servothumb.writeMicroseconds(deg2us(thumbSlack));
-    delay(cycleDelay);
-    servoindex.writeMicroseconds(deg2us(indexSlack));
-    delay(cycleDelay);
-    servomiddle.writeMicroseconds(deg2us(middleSlack));
-    delay(cycleDelay);
-    servoring.writeMicroseconds(deg2us(ringSlack));
-    delay(cycleDelay);
-    servopinky.writeMicroseconds(deg2us(pinkySlack));
-    delay(cycleDelay);
-    servowrist.writeMicroseconds(deg2us(wristSlack));
-    delay(cycleDelay);
-}
-
-
-
-// Motion to set the servo into "max" position: alltomax
-void allToMax() {
-    servothumb.writeMicroseconds(deg2us(thumbMax));
-    servoindex.writeMicroseconds(deg2us(indexMax));
-    servomiddle.writeMicroseconds(deg2us(middleMax));
-    servoring.writeMicroseconds(deg2us(ringMax));
-    servopinky.writeMicroseconds(deg2us(pinkyMax));
-//  servowrist.writeMicroseconds(deg2us(wristMax));
-//  servobiceps.write(85);      //Never more then (85 or 90degree)
-//  servorotate.write(110);     //Never more then (110 degree)
-//  servoshoulder.write(130);   //Never more then (130 degree)
-//  servoomoplat.write(70);     //Never more then (70 degree)
-//  servoneck.write(180);
-//  servorothead.write(180);
-
+    for (uint8_t i = 0; i < NUM_SERVOS; i++) {
+        setServoImmediate(i, cfg[i].minUs);
+        delay(2000);
+    }
 }
 
 void cycleToMax() {
-    servothumb.writeMicroseconds(deg2us(thumbMax));
-    delay(cycleDelay);
-    servoindex.writeMicroseconds(deg2us(indexMax));
-    delay(cycleDelay);
-    servomiddle.writeMicroseconds(deg2us(middleMax));
-    delay(cycleDelay);
-    servoring.writeMicroseconds(deg2us(ringMax));
-    delay(cycleDelay);
-    servopinky.writeMicroseconds(deg2us(pinkyMax));
-    delay(cycleDelay);
-//  servowrist.writeMicroseconds(deg2us(wristMax));
-//  delay(cycleDelay);
+    for (uint8_t i = 0; i < NUM_SERVOS; i++) {
+        setServoImmediate(i, cfg[i].maxUs);
+        delay(2000);
+    }
 }
+
+void cycleToSlack() {
+    for (uint8_t i = 0; i < NUM_SERVOS; i++) {
+        setServoImmediate(i, cfg[i].slackUs);
+        delay(2000);
+    }
+}
+
+// ── Smoothing update ────────────────────────────────────────────────────────
+
+static uint32_t lastSmoothMs = 0;
+
+void updateSmoothing() {
+    uint32_t now = millis();
+    if (now - lastSmoothMs < SMOOTHING_INTERVAL_MS) return;
+    lastSmoothMs = now;
+
+    for (uint8_t i = 0; i < NUM_SERVOS; i++) {
+        if (currentUs[i] == targetUs[i]) continue;
+
+        int16_t diff = (int16_t)targetUs[i] - (int16_t)currentUs[i];
+        if (abs(diff) <= MAX_US_PER_TICK) {
+            currentUs[i] = targetUs[i];
+        } else {
+            currentUs[i] += (diff > 0) ? MAX_US_PER_TICK : -MAX_US_PER_TICK;
+        }
+        servos[i].writeMicroseconds(currentUs[i]);
+    }
+}
+
+// ── Watchdog ────────────────────────────────────────────────────────────────
+
+void feedWatchdog() {
+    lastUdpMs = millis();
+    watchdogTripped = false;
+}
+
+void checkWatchdog() {
+    if (watchdogTripped) return;
+    if (lastUdpMs == 0) return;
+    if (millis() - lastUdpMs > WATCHDOG_TIMEOUT_MS) {
+        Serial.println("[watchdog] UDP timeout — servos to slack");
+        allToSlack();
+        watchdogTripped = true;
+    }
+}
+
+// ── Setup ───────────────────────────────────────────────────────────────────
 
 void setup() {
-    servothumb.attach(2, 500, 2500);  // Set thumb servo to digital pin 2
-    servoindex.attach(3, 500, 2500);
-    servomiddle.attach(4, 500, 2500);
-    servoring.attach(5, 500, 2500);
-    servopinky.attach(6, 500, 2500);
-    servowrist.attach(7, 500, 2500);
-//  servobiceps.attach(8);
-//  servorotate.attach(9);
-//  servoshoulder.attach(10);
-//  servoomoplat.attach(11);
-//  servoneck.attach(12);
-  servorothead.attach(13, 500, 2500);
+    Serial.begin(115200);
+    delay(500);
+    Serial.println("\n=== Avatar Hand ===");
+
+    memcpy(cfg, SERVO_DEFAULTS, sizeof(cfg));
+
+    for (uint8_t i = 0; i < NUM_SERVOS; i++) {
+        servos[i].attach(cfg[i].pin, 500, 2500);
+        currentUs[i] = cfg[i].slackUs;
+        targetUs[i] = cfg[i].slackUs;
+        servos[i].writeMicroseconds(cfg[i].slackUs);
+        Serial.printf("  %s: pin=%d slack=%d min=%d max=%d\n",
+                      cfg[i].name, cfg[i].pin, cfg[i].slackUs,
+                      cfg[i].minUs, cfg[i].maxUs);
+    }
+
+    Serial.println("Ready.");
 }
 
+// ── Main loop ───────────────────────────────────────────────────────────────
+
 void loop() {
-//    allToMin();
-//    delay(3000);
-//    allToMax();
-//    delay(3000);
-    servorothead.write(0); // 6221-180s require normal control
-    delay(3000);
-    servorothead.write(90);
-    delay(3000);
-    servorothead.write(180);
-    delay(3000);
+    updateSmoothing();
+    checkWatchdog();
 }
