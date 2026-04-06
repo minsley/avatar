@@ -148,7 +148,10 @@ void checkWatchdog() {
 
 void setup() {
     Serial.begin(115200);
-    delay(500);
+    // Wait for USB CDC serial (ESP32-S2 native USB), up to 3s
+    uint32_t serialWait = millis();
+    while (!Serial && millis() - serialWait < 3000) delay(10);
+    delay(200);
     Serial.println("\n=== Avatar Hand ===");
 
     memcpy(cfg, SERVO_DEFAULTS, sizeof(cfg));
@@ -182,7 +185,15 @@ void setup() {
 
 // ── Main loop ───────────────────────────────────────────────────────────────
 
+static uint32_t lastHeartbeat = 0;
+
 void loop() {
+    if (millis() - lastHeartbeat >= 5000) {
+        lastHeartbeat = millis();
+        Serial.printf("[heartbeat] up=%lus udp=%dHz clients=%d\n",
+                      millis() / 1000, getUdpHz(), getConnectedClients());
+    }
+
     wifiUdpLoop();
 
 #ifndef USE_PCA9685
