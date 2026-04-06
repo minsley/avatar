@@ -7,42 +7,44 @@
 | Servo power | 6V regulated | 3A minimum, 5A recommended |
 | MCU logic | USB or 3.3V | ~150mA |
 
-The JX PDI-6225MG servos are rated 4.8–6V max. A 2S LiPo outputs 7.4–8.4V — this requires a BEC/step-down regulator before the servo rail. Do not connect servo power directly from a 2S pack.
+The JX PDI-6225MG servos are rated 4.8–6V max. A 2S LiPo outputs 7.4–8.4V — this requires a buck converter before the servo rail. Do not connect servo power directly from a 2S pack.
 
 ## Development Power (Wall Supply)
 
-Use a regulated 6V DC wall wart with barrel jack connector (center positive).
+Use a regulated 6V DC wall supply connected directly to the FeatherWing's servo power screw terminals.
 
 - 3A minimum continuous rating
-- Must be regulated (switching supply) — not a transformer-based "wall wart" whose voltage sags under load
-- A bench power supply set to 6.0V with 3A current limit is ideal for development — current readout shows actual draw
+- Must be regulated (switching supply) — not a transformer-based supply whose voltage sags under load
+- A bench power supply set to 6.0V with 3A current limit is ideal — current readout shows actual draw
+- No buck converter needed with a 6V supply
 
 MCU is powered independently via USB.
 
 ## Battery (Field Use)
 
-**Pack:** Zeee 2S Li-ion 3000mAh 7.4V, T connector (Deans)  
-**Charger:** Use a proper 2S balance charger (e.g. iMax B6) for long-term cell health — the included charger is not a balance charger.
+**Pack:** Zeee 2S Li-ion 3000mAh 7.4V, T connector (Deans)
+**Charger:** Use a proper 2S balance charger (e.g. iMax B6) — the included charger is not a balance charger.
 
-**BEC (required between pack and servos):**
+**Buck converter (required between pack and servos):**
 
-| Load | Recommended regulator |
-|---|---|
-| Light use / demo | Pololu D24V22F6 (6V, 2.2A) |
-| Heavy / sustained grip | Pololu D24V50F6 (6V, 5A) |
-
-The Pololu BECs have bare wire leads. Solder a female Deans (T) connector to the input to mate with the pack.
+An LM2596 module (3A max) is marginal for 6 servos. For sustained use under load, use a 5A+ module (XL4015 or similar). Set output to 6.0V.
 
 MCU logic can be powered from:
 - USB during development
-- A separate 1S LiPo into the XIAO's JST connector for field use (keeps servo and logic power fully isolated)
+- The Feather's onboard LiPo charger + JST battery for field use
+
+## Capacitors
+
+1. **C1 pad on FeatherWing** — 47μF radial electrolytic. High-frequency decoupling close to the PCA9685 IC.
+2. **Servo power screw terminals** — 470μF radial electrolytic. Bulk cap for back-EMF absorption from servo motors. Positive leg to V+.
+
+Both are needed. C1 alone is too small for 6 servos under load.
 
 ## Wiring Rules
 
 1. Servo power and MCU power are **separate supplies**. Do not connect servo VCC to MCU VCC.
-2. **Share GND** — connect servo supply GND to MCU GND at one point. This is required for PWM signal reference.
-3. Place a **470μF–1000μF electrolytic capacitor** across the servo VCC/GND rail, as close to the power entry point as possible. Positive leg to VCC. This absorbs back-EMF switching spikes from servo motors.
-4. Signal wires carry no meaningful current — no additional protection needed on GPIO pins.
+2. **Share GND** — connect servo supply GND to MCU GND at one point. The FeatherWing handles this internally when stacked.
+3. Signal wires carry no meaningful current — no additional protection needed on GPIO pins.
 
 ## Current Budget (6V rail, 6 servos)
 

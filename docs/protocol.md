@@ -2,38 +2,37 @@
 
 ## Overview
 
-The Avatar Hand ESP32-S3 firmware exposes two wireless interfaces:
+The Avatar Hand firmware supports two control interfaces depending on the build target:
 
-| Interface | Purpose | Latency | Use Case |
-|---|---|---|---|
-| **WiFi UDP** | Real-time hand position streaming | ~5-10ms | Quest hand tracking |
-| **BLE NUS** | Configuration, status, fallback control | ~20-50ms | Setup, debugging |
+| Build | Interface | Purpose |
+|---|---|---|
+| `feather_esp32s2` | WiFi AP + HTTP + UDP | Direct connection, web control, real-time streaming |
+| `xiao_esp32s3` | WiFi STA + BLE NUS + UDP | Network join, BLE config, real-time streaming |
 
-Both can run simultaneously. UDP is the primary control path during normal operation.
+UDP is the primary real-time control path on both targets.
 
 ---
 
+## WiFi AP Mode (ESP32-S2 Feather)
+
+The ESP32-S2 creates its own network. The Quest headset connects directly — no router needed.
+
+| Parameter | Value |
+|---|---|
+| SSID | `AvatarHand` |
+| Password | `avatar1234` |
+| Channel | 1 |
+| IP | `192.168.4.1` |
+
 ## Service Discovery
 
-### mDNS (primary)
-
-The ESP32 registers itself on the local network:
+### mDNS
 
 - **Hostname:** `avatar-hand.local`
 - **Service:** `_avatar._udp.local`
 - **Port:** `8266`
 
-Quest app flow:
-1. Scan for `_avatar._udp.local`
-2. Resolve IP and port
-3. Begin UDP streaming
-
-### BLE-assisted discovery
-
-1. Scan BLE for device named `Avatar Hand`
-2. Connect, send `STATUS` command
-3. Read IP from JSON response
-4. Switch to UDP streaming
+**Note:** mDNS may not resolve on all clients over an AP network. Use `192.168.4.1` as fallback.
 
 ---
 
@@ -52,7 +51,7 @@ Offset  Field      Type     Description
 4       Middle     uint8    0 (open) → 255 (closed)
 5       Ring       uint8    0 (open) → 255 (closed)
 6       Pinky      uint8    0 (open) → 255 (closed)
-7       Wrist      uint8    0 (full CCW) → 128 (center) → 255 (full CW)
+7       Wrist      uint8    0 (full CW) → 128 (center) → 255 (full CCW)
 8       Checksum   uint8    XOR of bytes 0-7
 ```
 
@@ -69,10 +68,10 @@ def build_packet(seq, thumb, index, middle, ring, pinky, wrist):
 
 ### Value Mapping
 
-All channel values are normalized `uint8` (0-255). The ESP32 maps these to each servo's calibrated microsecond range internally. The sender does not need to know servo-specific calibration values.
+All channel values are normalized `uint8` (0-255). The firmware maps these to each servo's calibrated microsecond range internally. The sender does not need to know servo-specific calibration values.
 
 **Fingers:** `0` = fully open, `255` = fully closed
-**Wrist:** `0` = full counter-clockwise, `128` = center, `255` = full clockwise
+**Wrist:** `0` = full CW, `128` = center, `255` = full CCW
 
 ### Quest Hand Tracking Mapping
 
@@ -94,9 +93,66 @@ Servo movement is smoothed at ~60 Hz with a maximum of 50µs change per tick. Th
 
 ---
 
-## BLE Command Protocol
+## HTTP Control API (ESP32-S2 Feather)
 
-ASCII commands over Nordic UART Service (NUS).
+Web server on port 80. Replaces BLE commands for configuration, control, and debug.
+
+### Endpoints
+
+| Method | Path | Params | Description |
+|---|---|---|---|
+| GET | `/` | — | HTML control page with sliders and live status |
+| GET | `/status` | — | JSON state dump |
+| POST | `/servo` | `id` (0-5), `pct` (0-100) | Set individual servo position |
+| POST | `/grasp` | `pct` (0-100) | Set all fingers (0-4) to same percentage |
+| POST | `/slack` | — | All servos to slack (resting) position |
+| POST | `/cal` | `id`, `min`, `max` (µs) | Update servo calibration range |
+
+### GET /status Response
+
+```json
+{
+  "wifi": "ap",
+  "ip": "192.168.4.1",
+  "clients": 1,
+  "udp_hz": 58,
+  "uptime": 12345,
+  "watchdog": false,
+  "servos": [
+    {"name": "thumb", "us": 1200, "pct": 75},
+    {"name": "index", "us": 1100, "pct": 60},
+    {"name": "middle", "us": 1033, "pct": 50},
+    {"name": "ring", "us": 1233, "pct": 62},
+    {"name": "pinky", "us": 1100, "pct": 60},
+    {"name": "wrist", "us": 1500, "pct": 50}
+  ]
+}
+```
+
+### Servo ID Mapping
+
+| ID | Servo |
+|---|---|
+| 0 | Thumb |
+| 1 | Index |
+| 2 | Middle |
+| 3 | Ring |
+| 4 | Pinky |
+| 5 | Wrist |
+
+### Web Control Page
+
+`GET /` serves a self-contained HTML page with:
+- 6 range sliders (0-100%) for each servo
+- Open / Close / Slack All buttons
+- Auto-refreshing status display (500ms polling)
+- No external dependencies
+
+---
+
+## BLE Command Protocol (ESP32-S3 Legacy)
+
+ASCII commands over Nordic UART Service (NUS). Only available on the `xiao_esp32s3` build target.
 
 ### Service UUIDs
 
@@ -121,37 +177,14 @@ ASCII commands over Nordic UART Service (NUS).
 | `PING` | Latency check | — |
 | `SLACK` | All servos to slack position | — |
 
-### Responses
-
-All commands return a response on the TX characteristic:
-
-- `OK` — command succeeded
-- `PONG` — response to PING
-- `ERR:<reason>` — command failed
-- JSON object — response to STATUS
-
-### STATUS Response
-
-```json
-{
-  "wifi": "connected",
-  "ip": "192.168.1.42",
-  "udp_hz": 58,
-  "servos": [1200, 1100, 1033, 1233, 1100, 1500]
-}
-```
-
-### Value Constraints
-
-All percentage values are clamped to 0-100 server-side. Calibration values are validated against the servo's physical range (500-2500µs). BLE input is treated as untrusted.
-
 ---
 
-## Port & Network
+## Port & Network Summary
 
-| Parameter | Value |
-|---|---|
-| UDP Port | 8266 |
-| mDNS Hostname | avatar-hand |
-| mDNS Service | _avatar._udp |
-| BLE Device Name | Avatar Hand |
+| Parameter | ESP32-S2 (AP) | ESP32-S3 (STA) |
+|---|---|---|
+| UDP Port | 8266 | 8266 |
+| HTTP Port | 80 | — |
+| mDNS Hostname | avatar-hand | avatar-hand |
+| mDNS Service | _avatar._udp | _avatar._udp |
+| BLE Device Name | — | Avatar Hand |

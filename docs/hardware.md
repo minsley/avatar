@@ -17,35 +17,85 @@ InMoov i2 hand and forearm, operating as a standalone detached unit. Not connect
 | Speed (6V) | 0.21 sec/60° |
 | Max angle | 300° |
 | Pulse width (full range) | 500–2500μs = 300° |
-| Pulse width (180° range) | 800–2200μs |
 | Connector | JR (Futaba-compatible) |
 
-> **Critical:** Standard Arduino `Servo.h` defaults to 544–2400μs mapping 0–180°. This is wrong for these servos. Always use `attach(pin, 500, 2500)` and drive with `writeMicroseconds()`. Do not use `write()` (degrees).
+**Connector pinout:** Orange = signal (PWM), Red = V+, Brown = GND.
 
 Each finger has a different mechanical travel range due to tendon routing and spring tension. Min/max μs values must be calibrated empirically per servo. Never command outside safe bounds — over-tensioning snaps fishing line or strips gears.
 
-## Microcontroller
+## Microcontroller (Primary)
+
+**Adafruit ESP32-S2 Reverse TFT Feather**
+
+- ESP32-S2 single-core 240 MHz
+- 4 MB Flash, 2 MB PSRAM
+- WiFi 2.4 GHz (no Bluetooth)
+- 1.14" 240x135 IPS TFT (ST7789, on reverse side)
+- 3 tactile buttons
+- USB-C native USB (CDC serial)
+- STEMMA QT / I2C connector
+- LiPo battery charging + MAX17048 battery monitor
+- Logic voltage: 3.3V
+
+**Note:** GPIO 7 (`TFT_I2C_POWER`) gates power to both the TFT and I2C bus. Must be set HIGH before initializing the PCA9685 or display.
+
+## Servo Driver
+
+**Adafruit PCA9685 8-Channel PWM/Servo FeatherWing**
+
+- PCA9685 chip, 8 channels (6 used, 2 spare)
+- 12-bit PWM resolution (4096 steps per cycle)
+- I2C address: 0x40 (default)
+- I2C clock: 400 kHz
+- Separate servo power input via screw terminals
+- Stacks directly on Feather via stacking headers
+
+### Channel Assignment
+
+| Channel | Servo | Direction |
+|---|---|---|
+| 0 | Thumb | 0%=open, 100%=closed |
+| 1 | Index | 0%=open, 100%=closed |
+| 2 | Middle | 0%=open, 100%=closed |
+| 3 | Ring | 0%=open, 100%=closed |
+| 4 | Pinky | 0%=open, 100%=closed |
+| 5 | Wrist | 0%=CW, 100%=CCW |
+
+### Capacitors
+
+- **C1 pad** (on FeatherWing, near servo power terminals): 47μF radial electrolytic — high-frequency decoupling close to the PCA9685 IC
+- **Servo power terminals**: 470μF radial electrolytic — bulk capacitor for back-EMF absorption from servo motors
+
+Both are needed. C1 alone is too small for 6 servos under load.
+
+### PWM Math
+
+At 50 Hz (20,000μs period) with 12-bit resolution:
+- 1 tick = 20,000 / 4096 ≈ 4.88μs
+- 500μs → tick 102, 2500μs → tick 512
+- ~410 discrete positions across 300° = ~0.73° per step
+
+## Microcontroller (Legacy)
 
 **Seeed XIAO ESP32-S3**
 
-- Dimensions: 21 × 17mm — fits inside forearm cavity
-- Logic voltage: 3.3V (sufficient for JX servo signal lines — no level shifter needed)
-- PWM: via ESP32 LEDC hardware
-- Wireless: BLE 5.0 + WiFi 2.4GHz
-- Library: `ESP32Servo` (not standard `Servo.h`)
+- Dimensions: 21 × 17mm
+- Logic voltage: 3.3V
+- BLE 5.0 + WiFi 2.4 GHz
+- PWM: via ESP32 LEDC hardware (`ESP32Servo` library)
 
-### GPIO Assignment
+### GPIO Assignment (Legacy)
 
-| GPIO | Servo | Notes |
-|---|---|---|
-| 2 | Thumb | |
-| 3 | Index | |
-| 4 | Middle | |
-| 5 | Ring | |
-| 6 | Pinky | |
-| 7 | Wrist | |
+| GPIO | Servo |
+|---|---|
+| 2 | Thumb |
+| 3 | Index |
+| 4 | Middle |
+| 5 | Ring |
+| 6 | Pinky |
+| 7 | Wrist |
 
-**Avoid:** GPIO 0, 45, 46 — strapping pins on ESP32-S3, behaviour unpredictable at boot.
+**Avoid:** GPIO 0, 45, 46 — strapping pins on ESP32-S3.
 
 ## Previous Controller
 
