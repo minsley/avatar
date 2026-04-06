@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>InMoov i2 — Wiring Diagram</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background:#060d1a;
+  min-height:100vh;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  padding:20px;
+  font-family:'Courier New', monospace;
+}
+svg { max-width:100%; height:auto; display:block; }
+p {
+  color:#2d4a6e;
+  font-size:11px;
+  margin-top:12px;
+  font-family:'Courier New', monospace;
+  letter-spacing:0.5px;
+}
+</style>
+</head>
+<body>
+<svg id="d" viewBox="0 0 920 660" width="920" height="660"></svg>
+<p>Zoom in browser to read fine labels. Junction dots (●) indicate electrical connections. Gaps (—  —) indicate crossings without connection.</p>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const svg = document.getElementById('d');
+
+function mk(tag, attrs, txt) {
+  const e = document.createElementNS(NS, tag);
+  if (attrs) for (const [k,v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  if (txt !== undefined) e.textContent = txt;
+  svg.appendChild(e);
+  return e;
+}
+
+const R = (x,y,w,h,a) => mk('rect', {x,y,width:w,height:h,rx:4,...(a||{})});
+const L = (x1,y1,x2,y2,a) => mk('line', {x1,y1,x2,y2,...(a||{})});
+const O = (cx,cy,r,a) => mk('circle', {cx,cy,r,...(a||{})});
+const T = (x,y,t,a) => mk('text', {x,y,'font-family':'Courier New,monospace',...(a||{})}, t);
+
+// ── Palette ──────────────────────────────────────────────────────
+const P = {
+  bg:'#060d1a', panel:'#0c1526', subtle:'#111f35',
+  dim:'#2d4a6e', muted:'#475569', text:'#c8daf0',
+  vcc:'#ef4444', vccD:'#7f1d1d',
+  gnd:'#6b7280', gndD:'#1f2937',
+  sig:'#fbbf24', sigD:'#78350f',
+  mcu:'#22c55e', mcuL:'#86efac', mcuD:'#14532d',
+  psu:'#60a5fa', psuL:'#93c5fd',
+  cap:'#a78bfa', capD:'#4c1d95',
+  usb:'#f59e0b', usbD:'#451a03',
+};
+
+// ── Layout constants ─────────────────────────────────────────────
+const BV = 298, BG = 342;          // y: +6V bus, GND bus
+const BL = 80,  BR = 890;          // x: bus extents
+const PTY = 156;                   // y: PSU terminal (bottom of PSU box)
+const PX = 62,  GX = 152;         // x: PSU + and − terminals
+
+const MX=615, MY=46, MW=265, MH=216;
+const MGND_X = MX + MW/2;
+const MGND_Y = MY + MH;
+
+const SW=112, SH=90, STOP=435, SGAP=10;
+const SX0 = Math.round((920 - (6*SW + 5*SGAP)) / 2); // ≈91
+
+const NAMES = ['THUMB','INDEX','MIDDLE','RING', 'PINKY', 'WRIST'];
+const GPIOS = [2,      3,      4,       5,      6,       7     ];
+
+// servo pin x offsets within each block
+const vOff=18, gOff=56, sOff=94;
+
+// ── 1. Background + grid ─────────────────────────────────────────
+mk('rect',{x:0,y:0,width:920,height:660,fill:P.bg,rx:0});
+for(let x=0;x<=920;x+=50) L(x,0,x,660,{stroke:'#080f1b','stroke-width':0.5});
+for(let y=0;y<=660;y+=50) L(0,y,920,y,{stroke:'#080f1b','stroke-width':0.5});
+
+// ── 2. Title bar ─────────────────────────────────────────────────
+mk('rect',{x:0,y:0,width:920,height:38,fill:'#030710',rx:0});
+T(460,24,'INMOOV i2  ·  WRIST + HAND  ·  WIRING DIAGRAM',{
+  'text-anchor':'middle',fill:P.dim,'font-size':11,'letter-spacing':1.5
+});
+L(0,38,920,38,{stroke:P.subtle,'stroke-width':0.5});
+
+// ── 3. Servo VCC + GND wires (behind buses) ──────────────────────
+for(let i=0;i<6;i++){
+  const sx = SX0 + i*(SW+SGAP);
+  const vx = sx+vOff, gnx = sx+gOff;
+  const piny = STOP+SH;
+  // VCC wire: bus → servo pin, JUMP over GND bus
+  L(vx, BV, vx, BG-5,    {stroke:P.vcc,'stroke-width':1.5,opacity:0.55});
+  L(vx, BG+5, vx, piny+3,{stroke:P.vcc,'stroke-width':1.5,opacity:0.55});
+  // GND wire: bus → servo pin (no crossing)
+  L(gnx, BG, gnx, piny+3,{stroke:P.gnd,'stroke-width':1.5,opacity:0.55});
+}
+
+// PSU− wire: terminal → GND bus, JUMP over VCC bus
+L(GX, PTY+5, GX, BV-5, {stroke:P.gnd,'stroke-width':2});
+L(GX, BV+5,  GX, BG,   {stroke:P.gnd,'stroke-width':2});
+// PSU+ wire: terminal → VCC bus (no crossing needed)
+L(PX, PTY+5, PX, BV,   {stroke:P.vcc,'stroke-width':2});
+
+// MCU GND dashed: MCU bottom → GND bus, JUMP over VCC bus
+L(MGND_X, MGND_Y+5, MGND_X, BV-5, {stroke:P.gnd,'stroke-width':1.5,'stroke-dasharray':'5,3'});
+L(MGND_X, BV+5,     MGND_X, BG,   {stroke:P.gnd,'stroke-width':1.5,'stroke-dasharray':'5,3'});
+T(MGND_X+6, (MGND_Y+BG)/2+4, 'shared', {fill:P.muted,'font-size':7.5});
+T(MGND_X+6, (MGND_Y+BG)/2+15,'GND',   {fill:P.muted,'font-size':7.5});
+
+// ── 4. Buses (drawn over wires → appear continuous) ───────────────
+L(BL, BV, BR, BV, {stroke:P.vcc,'stroke-width':2.5});
+R(28, BV-11, 52,22, {fill:P.panel,stroke:P.vcc,'stroke-width':1,rx:3});
+T(54, BV+5, '+6V', {'text-anchor':'middle',fill:P.vcc,'font-size':9,'font-weight':'bold'});
+
+L(BL, BG, BR, BG, {stroke:P.gnd,'stroke-width':2.5});
+R(28, BG-11, 52,22, {fill:P.panel,stroke:P.gnd,'stroke-width':1,rx:3});
+T(54, BG+5, 'GND', {'text-anchor':'middle',fill:P.gnd,'font-size':9,'font-weight':'bold'});
+
+// ── 5. Junction dots ─────────────────────────────────────────────
+O(PX, BV, 5, {fill:P.vcc});                     // PSU+ on +6V
+O(GX, BG, 5, {fill:P.gnd});                     // PSU− on GND
+O(MGND_X, BG, 5, {fill:P.gnd});                 // MCU GND on GND
+for(let i=0;i<6;i++){
+  const sx = SX0 + i*(SW+SGAP);
+  O(sx+vOff, BV, 4, {fill:P.vcc});              // servo VCC on +6V
+  O(sx+gOff, BG, 4, {fill:P.gnd});              // servo GND on GND
+}
+// Cap junctions
+O(206, BV, 4, {fill:P.cap});
+O(206, BG, 4, {fill:P.cap});
+
+// ── 6. Decoupling capacitor ───────────────────────────────────────
+const CX=206, CM=(BV+BG)/2, CG=6;
+L(CX, BV,    CX, CM-CG, {stroke:P.cap,'stroke-width':1.5});
+L(CX-19, CM-CG, CX+19, CM-CG, {stroke:P.cap,'stroke-width':3.5});
+L(CX-19, CM+CG, CX+19, CM+CG, {stroke:P.cap,'stroke-width':3.5});
+L(CX, CM+CG, CX, BG,   {stroke:P.cap,'stroke-width':1.5});
+T(CX-25, CM-1, '+', {'text-anchor':'middle',fill:P.cap,'font-size':11,'font-weight':'bold'});
+// Label above bus
+T(CX, BV-24, '470μF–1000μF', {'text-anchor':'middle',fill:P.cap,'font-size':8.5});
+T(CX, BV-12, 'electrolytic · close to servo rail', {'text-anchor':'middle',fill:P.capD,'font-size':7.5});
+
+// ── 7. Power supply box ───────────────────────────────────────────
+R(28,50,152,104, {fill:P.panel,stroke:P.psu,'stroke-width':1.5});
+T(104,71,'POWER SUPPLY',{'text-anchor':'middle',fill:P.psu,'font-size':10,'font-weight':'bold'});
+T(104,98,'6V DC',{'text-anchor':'middle',fill:P.psuL,'font-size':24,'font-weight':'bold'});
+T(104,115,'regulated · 3A min',{'text-anchor':'middle',fill:P.muted,'font-size':8});
+T(104,130,'barrel jack · center +',{'text-anchor':'middle',fill:P.dim,'font-size':7.5});
+// Terminals
+O(PX, PTY, 5, {fill:P.vcc});
+T(PX, PTY+15, '+', {'text-anchor':'middle',fill:P.vcc,'font-size':12,'font-weight':'bold'});
+O(GX, PTY, 5, {fill:P.panel,stroke:P.gnd,'stroke-width':1.5});
+T(GX, PTY+15, '−', {'text-anchor':'middle',fill:P.gnd,'font-size':12,'font-weight':'bold'});
+
+// ── 8. MCU box ────────────────────────────────────────────────────
+R(MX,MY,MW,MH, {fill:P.panel,stroke:P.mcu,'stroke-width':1.5});
+T(MX+MW/2, MY+21,'MICROCONTROLLER',{'text-anchor':'middle',fill:P.mcu,'font-size':10.5,'font-weight':'bold'});
+T(MX+MW/2, MY+36,'ESP32-S3  /  nRF52840',{'text-anchor':'middle',fill:P.mcuL,'font-size':8.5});
+
+// USB power note inside MCU
+R(MX+16,MY+44,234,42, {fill:'#110e00',stroke:P.usb,'stroke-width':1,rx:3});
+T(MX+16+117, MY+62, 'USB  POWER',{'text-anchor':'middle',fill:P.usb,'font-size':10,'font-weight':'bold'});
+T(MX+16+117, MY+78, 'independent · not shared with servos',{'text-anchor':'middle',fill:P.usbD,'font-size':7.5});
+
+// GPIO pin labels
+const gpioY0 = MY+105, gpioStep = 19;
+for(let i=0;i<6;i++){
+  const gy = gpioY0 + i*gpioStep;
+  O(MX, gy, 3.5, {fill:P.mcu});
+  L(MX, gy, MX+10, gy, {stroke:P.mcu,'stroke-width':1});
+  T(MX+14, gy+4, `GPIO ${GPIOS[i]}  →  ${NAMES[i]}`, {fill:P.mcuL,'font-size':8.5});
+}
+
+// MCU GND pin
+O(MGND_X, MGND_Y, 4, {fill:P.panel,stroke:P.gnd,'stroke-width':1.5});
+T(MGND_X, MGND_Y+13, 'GND', {'text-anchor':'middle',fill:P.gnd,'font-size':8});
+
+// ── 9. Servo blocks ───────────────────────────────────────────────
+for(let i=0;i<6;i++){
+  const sx = SX0 + i*(SW+SGAP), sy = STOP;
+  const scx = sx+SW/2;
+  const vx = sx+vOff, gnx = sx+gOff, sgx = sx+sOff;
+  const piny = sy+SH;
+
+  // Servo body
+  R(sx,sy,SW,SH, {fill:P.panel,stroke:P.dim,'stroke-width':1.5});
+  // Top motor housing decoration
+  R(sx+5,sy+5,SW-10,28, {fill:P.subtle,stroke:P.dim,'stroke-width':1,rx:3});
+  O(scx, sy+19, 7, {fill:P.bg,stroke:P.dim,'stroke-width':1.5});
+  // Labels
+  T(scx, sy+51, NAMES[i], {'text-anchor':'middle',fill:P.text,'font-size':10,'font-weight':'bold'});
+  T(scx, sy+65, 'JX PDI-6225MG', {'text-anchor':'middle',fill:P.muted,'font-size':7.5});
+  T(scx, sy+78, '4.8–6V · 25kg/cm', {'text-anchor':'middle',fill:P.dim,'font-size':7});
+
+  // Connector housing (3-pin JST/JR style)
+  R(sx+4, piny, SW-8, 17, {fill:'#07090f',stroke:'#111a2a','stroke-width':1,rx:2});
+  O(vx,  piny+8, 4.5, {fill:P.vcc});
+  O(gnx, piny+8, 4.5, {fill:P.panel,stroke:P.gnd,'stroke-width':1.5});
+  O(sgx, piny+8, 4.5, {fill:P.sig});
+  T(vx,  piny+26, 'VCC', {'text-anchor':'middle',fill:P.vcc,'font-size':6.5});
+  T(gnx, piny+26, 'GND', {'text-anchor':'middle',fill:P.gnd,'font-size':6.5});
+  T(sgx, piny+26, 'SIG', {'text-anchor':'middle',fill:P.sig,'font-size':6.5});
+
+  // SIG wire up to GPIO tag (stays below buses — no crossing needed)
+  const sigTop = STOP-34;
+  L(sgx, piny+3, sgx, sigTop+15, {stroke:P.sig,'stroke-width':1.5,opacity:0.85});
+  // GPIO tag
+  R(sgx-23, sigTop-16, 46,16, {fill:'#120d00',stroke:P.sig,'stroke-width':0.8,rx:2});
+  T(sgx, sigTop-4, `GPIO ${GPIOS[i]}`, {'text-anchor':'middle',fill:P.sig,'font-size':7.5,'font-weight':'bold'});
+}
+
+// ── 10. Legend box ────────────────────────────────────────────────
+R(28, 580, 400, 68, {fill:P.panel,stroke:P.subtle,'stroke-width':1,rx:3});
+T(228, 598, 'LEGEND', {'text-anchor':'middle',fill:P.dim,'font-size':8,'font-weight':'bold','letter-spacing':1});
+L(40,603,416,603,{stroke:P.subtle,'stroke-width':0.5});
+// VCC
+L(40,616,65,616,{stroke:P.vcc,'stroke-width':2.5});
+T(70,620,'Servo power (+6V)',{fill:P.muted,'font-size':8});
+// GND
+L(40,630,65,630,{stroke:P.gnd,'stroke-width':2.5});
+T(70,634,'Ground (shared ref)',{fill:P.muted,'font-size':8});
+// SIG
+L(220,616,245,616,{stroke:P.sig,'stroke-width':1.5});
+T(250,620,'PWM signal (3.3V, from MCU GPIO)',{fill:P.muted,'font-size':8});
+// Dashed
+L(220,630,245,630,{stroke:P.gnd,'stroke-width':1.5,'stroke-dasharray':'5,3'});
+T(250,634,'MCU GND → shared servo GND',{fill:P.muted,'font-size':8});
+
+// ── 11. Notes box ────────────────────────────────────────────────
+R(448, 580, 444, 68, {fill:P.panel,stroke:P.subtle,'stroke-width':1,rx:3});
+T(670, 598,'NOTES',{'text-anchor':'middle',fill:P.dim,'font-size':8,'font-weight':'bold','letter-spacing':1});
+L(460,603,884,603,{stroke:P.subtle,'stroke-width':0.5});
+T(460,617,'· 3.3V SIG is sufficient for JX servos — no level shifter',{fill:P.muted,'font-size':7.5});
+T(460,630,'· Servo power and MCU power are SEPARATE supplies',{fill:P.muted,'font-size':7.5});
+T(460,643,'· Cap absorbs servo switching spikes — solder close to VCC rail',{fill:P.muted,'font-size':7.5});
+
+// ── 12. Wire colour key (small swatches on buses) ────────────────
+// VCC bus label colour swatch
+T(BR+6, BV+4, '← +6V bus', {fill:P.vcc,'font-size':8});
+T(BR+6, BG+4, '← GND bus', {fill:P.gnd,'font-size':8});
+
+</script>
+</body>
+</html>
