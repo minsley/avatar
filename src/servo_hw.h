@@ -25,12 +25,16 @@ void servoHwInit(ServoConfig cfg[], uint8_t count) {
     digitalWrite(TFT_I2C_POWER, HIGH);
     delay(10);
 #endif
+    Serial.println("[servo] I2C init...");
     Wire.begin();
     Wire.setClock(400000);
+    Serial.println("[servo] PCA9685 begin...");
     pwmDriver.begin();
+    Serial.println("[servo] PCA9685 config...");
     pwmDriver.setOscillatorFrequency(25000000);
     pwmDriver.setPWMFreq(50);
     delay(10);
+    Serial.println("[servo] PCA9685 ready (or absent)");
 }
 
 void servoHwWrite(uint8_t idx, uint16_t us, ServoConfig cfg[]) {
