@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <ESP32Servo.h>
 #include "config.h"
+#include "wifi_udp.h"
 
 // ── Runtime servo state ─────────────────────────────────────────────────────
 
@@ -143,12 +144,15 @@ void setup() {
                       cfg[i].minUs, cfg[i].maxUs);
     }
 
+    wifiUdpSetup();
+
     Serial.println("Ready.");
 }
 
 // ── Main loop ───────────────────────────────────────────────────────────────
 
 void loop() {
+    wifiUdpLoop();
     updateSmoothing();
     checkWatchdog();
 }
