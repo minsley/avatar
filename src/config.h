@@ -38,7 +38,7 @@ static const ServoConfig SERVO_DEFAULTS[NUM_SERVOS] = {
     {  2,       deg2us(100),   deg2us(300),   deg2us(30),    "middle" },
     {  3,       deg2us(110),   deg2us(300),   deg2us(0),     "ring"   },
     {  4,       deg2us(90),    deg2us(300),   deg2us(0),     "pinky"  },
-    {  5,       deg2us(0),     deg2us(300),   deg2us(150),   "wrist"  },
+    {  5,       deg2us(300),   deg2us(0),     deg2us(150),   "wrist"  },
 };
 #else
 static const ServoConfig SERVO_DEFAULTS[NUM_SERVOS] = {
@@ -48,7 +48,7 @@ static const ServoConfig SERVO_DEFAULTS[NUM_SERVOS] = {
     {  4,             deg2us(100),   deg2us(300),   deg2us(30),    "middle" },
     {  5,             deg2us(110),   deg2us(300),   deg2us(0),     "ring"   },
     {  6,             deg2us(90),    deg2us(300),   deg2us(0),     "pinky"  },
-    {  7,             deg2us(0),     deg2us(300),   deg2us(150),   "wrist"  },
+    {  7,             deg2us(300),   deg2us(0),     deg2us(150),   "wrist"  },
 };
 #endif
 
