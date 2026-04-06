@@ -18,6 +18,13 @@ inline uint16_t usToPwm(uint16_t us) {
 }
 
 void servoHwInit(ServoConfig cfg[], uint8_t count) {
+    // On the Feather ESP32-S2 Rev TFT, GPIO 7 (TFT_I2C_POWER) gates
+    // power to both the TFT and the I2C bus. Must be HIGH before I2C init.
+#ifdef TFT_I2C_POWER
+    pinMode(TFT_I2C_POWER, OUTPUT);
+    digitalWrite(TFT_I2C_POWER, HIGH);
+    delay(10);
+#endif
     Wire.begin();
     Wire.setClock(400000);
     pwmDriver.begin();
