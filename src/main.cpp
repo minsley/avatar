@@ -2,6 +2,7 @@
 #include <ESP32Servo.h>
 #include "config.h"
 #include "wifi_udp.h"
+#include "ble_cmd.h"
 
 // ── Runtime servo state ─────────────────────────────────────────────────────
 
@@ -145,6 +146,7 @@ void setup() {
     }
 
     wifiUdpSetup();
+    bleSetup();
 
     Serial.println("Ready.");
 }
@@ -153,6 +155,7 @@ void setup() {
 
 void loop() {
     wifiUdpLoop();
+    bleLoop();
     updateSmoothing();
     checkWatchdog();
 }
