@@ -14,9 +14,43 @@ static uint32_t udpPacketCount = 0;
 static uint32_t udpHzTimer = 0;
 static uint16_t udpHz = 0;
 
-// ── WiFi connect ────────────────────────────────────────────────────────────
+// ── WiFi init ───────────────────────────────────────────────────────────────
 
-static bool wifiConnected = false;
+static bool wifiReady = false;
+
+#ifdef WIFI_AP_MODE
+
+void wifiStart() {
+    Serial.printf("[wifi] Starting AP: %s\n", AP_SSID);
+    WiFi.mode(WIFI_AP);
+    WiFi.softAP(AP_SSID, AP_PASSWORD, AP_CHANNEL);
+    delay(100);
+
+    wifiReady = true;
+    Serial.printf("[wifi] AP started — IP: %s\n", WiFi.softAPIP().toString().c_str());
+
+    if (MDNS.begin(MDNS_HOSTNAME)) {
+        MDNS.addService("_avatar", "_udp", UDP_PORT);
+        Serial.printf("[mdns] %s._avatar._udp.local:%d\n", MDNS_HOSTNAME, UDP_PORT);
+    }
+
+    udp.begin(UDP_PORT);
+    Serial.printf("[udp] Listening on port %d\n", UDP_PORT);
+}
+
+bool isWifiConnected() {
+    return wifiReady;
+}
+
+String getLocalIP() {
+    return WiFi.softAPIP().toString();
+}
+
+uint8_t getConnectedClients() {
+    return WiFi.softAPgetStationNum();
+}
+
+#else  // STA mode
 
 void wifiConnect(const char* ssid, const char* pass) {
     Serial.printf("[wifi] Connecting to %s", ssid);
@@ -31,7 +65,7 @@ void wifiConnect(const char* ssid, const char* pass) {
     Serial.println();
 
     if (WiFi.status() == WL_CONNECTED) {
-        wifiConnected = true;
+        wifiReady = true;
         Serial.printf("[wifi] Connected — IP: %s\n", WiFi.localIP().toString().c_str());
 
         if (MDNS.begin(MDNS_HOSTNAME)) {
@@ -42,19 +76,29 @@ void wifiConnect(const char* ssid, const char* pass) {
         udp.begin(UDP_PORT);
         Serial.printf("[udp] Listening on port %d\n", UDP_PORT);
     } else {
-        wifiConnected = false;
-        Serial.println("[wifi] Connection failed — BLE-only mode");
+        wifiReady = false;
+        Serial.println("[wifi] Connection failed");
     }
 }
 
+void wifiStart() {
+    wifiConnect(WIFI_SSID, WIFI_PASSWORD);
+}
+
 bool isWifiConnected() {
-    return wifiConnected && WiFi.status() == WL_CONNECTED;
+    return wifiReady && WiFi.status() == WL_CONNECTED;
 }
 
 String getLocalIP() {
     if (!isWifiConnected()) return "none";
     return WiFi.localIP().toString();
 }
+
+uint8_t getConnectedClients() {
+    return isWifiConnected() ? 1 : 0;
+}
+
+#endif
 
 uint16_t getUdpHz() {
     return udpHz;
@@ -81,17 +125,19 @@ void handleUdpPacket(uint8_t* buf, int len) {
 // ── Setup & loop ────────────────────────────────────────────────────────────
 
 void wifiUdpSetup() {
-    wifiConnect(WIFI_SSID, WIFI_PASSWORD);
+    wifiStart();
 }
 
 void wifiUdpLoop() {
-    if (!wifiConnected) return;
+    if (!wifiReady) return;
 
+#ifndef WIFI_AP_MODE
     if (WiFi.status() != WL_CONNECTED) {
-        wifiConnected = false;
+        wifiReady = false;
         Serial.println("[wifi] Disconnected");
         return;
     }
+#endif
 
     int packetSize;
     uint8_t buf[UDP_PACKET_LEN];

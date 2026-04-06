@@ -1,12 +1,22 @@
 #include <Arduino.h>
-#include <ESP32Servo.h>
 #include "config.h"
+#include "servo_hw.h"
 #include "wifi_udp.h"
+
+#ifndef USE_PCA9685
 #include "ble_cmd.h"
+#endif
+
+#ifdef USE_TFT
+#include "tft_display.h"
+#endif
+
+#ifdef WIFI_AP_MODE
+#include "web_server.h"
+#endif
 
 // ── Runtime servo state ─────────────────────────────────────────────────────
 
-static Servo servos[NUM_SERVOS];
 ServoConfig cfg[NUM_SERVOS];
 static uint16_t currentUs[NUM_SERVOS];
 static uint16_t targetUs[NUM_SERVOS];
@@ -28,7 +38,7 @@ void setServoImmediate(uint8_t idx, uint16_t us) {
                        max(cfg[idx].minUs, cfg[idx].maxUs));
     targetUs[idx] = us;
     currentUs[idx] = us;
-    servos[idx].writeMicroseconds(us);
+    servoHwWrite(idx, us, cfg);
 }
 
 void setFingerPct(uint8_t idx, uint8_t pct) {
@@ -47,6 +57,14 @@ void setFromUint8(uint8_t idx, uint8_t val) {
 uint16_t getServoUs(uint8_t idx) {
     if (idx >= NUM_SERVOS) return 0;
     return currentUs[idx];
+}
+
+bool isWatchdogTripped() {
+    return watchdogTripped;
+}
+
+uint32_t getUptime() {
+    return millis();
 }
 
 // ── Bulk motion helpers ─────────────────────────────────────────────────────
@@ -105,7 +123,7 @@ void updateSmoothing() {
         } else {
             currentUs[i] += (diff > 0) ? MAX_US_PER_TICK : -MAX_US_PER_TICK;
         }
-        servos[i].writeMicroseconds(currentUs[i]);
+        servoHwWrite(i, currentUs[i], cfg);
     }
 }
 
@@ -135,18 +153,29 @@ void setup() {
 
     memcpy(cfg, SERVO_DEFAULTS, sizeof(cfg));
 
+    servoHwInit(cfg, NUM_SERVOS);
     for (uint8_t i = 0; i < NUM_SERVOS; i++) {
-        servos[i].attach(cfg[i].pin, 500, 2500);
         currentUs[i] = cfg[i].slackUs;
         targetUs[i] = cfg[i].slackUs;
-        servos[i].writeMicroseconds(cfg[i].slackUs);
-        Serial.printf("  %s: pin=%d slack=%d min=%d max=%d\n",
-                      cfg[i].name, cfg[i].pin, cfg[i].slackUs,
+        servoHwWrite(i, cfg[i].slackUs, cfg);
+        Serial.printf("  %s: ch=%d slack=%d min=%d max=%d\n",
+                      cfg[i].name, cfg[i].channel, cfg[i].slackUs,
                       cfg[i].minUs, cfg[i].maxUs);
     }
 
     wifiUdpSetup();
+
+#ifndef USE_PCA9685
     bleSetup();
+#endif
+
+#ifdef WIFI_AP_MODE
+    webServerSetup();
+#endif
+
+#ifdef USE_TFT
+    tftSetup();
+#endif
 
     Serial.println("Ready.");
 }
@@ -155,7 +184,19 @@ void setup() {
 
 void loop() {
     wifiUdpLoop();
+
+#ifndef USE_PCA9685
     bleLoop();
+#endif
+
+#ifdef WIFI_AP_MODE
+    webServerLoop();
+#endif
+
+#ifdef USE_TFT
+    tftLoop();
+#endif
+
     updateSmoothing();
     checkWatchdog();
 }
